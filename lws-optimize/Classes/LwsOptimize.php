@@ -58,6 +58,12 @@ class LwsOptimize
     private $lwsop_replaying = false;
 
     /**
+     * Set once the cache has been purged after Elementor emptied its CSS files in
+     * this request. Static because LwsOptimizeManageAdmin extends this class.
+     */
+    private static $lwsop_elementor_purged = false;
+
+    /**
      * Whether this request comes from the preload, which proves it with the
      * per-site secret in the X-LWS-Preload header.
      */
@@ -296,6 +302,10 @@ class LwsOptimize
             add_filter('lws_optimize_clear_filebased_cache', [$this, 'lwsop_clear_filebased_cache_filter'], 10, 3);
             add_filter('lws_optimize_clear_filebased_cache_cron', [$this, 'lws_optimize_clean_filebased_cache_cron'], 10, 2);
             add_filter('lws_optimize_clear_all_filebased_cache', [$this, 'lws_optimize_clean_all_filebased_cache'], 10, 1);
+
+            // Elementor deletes its CSS files on update, "Regenerate CSS" and kit saves.
+            // Not tied to the autopurge option: cached pages would link to missing files.
+            add_action('elementor/core/files/clear_cache', [$this, 'lwsop_purge_on_elementor_clear_cache']);
 
             // Action to start preloading the file-based cache
             add_action('lws_optimize_start_filebased_preload', [$this, 'lws_optimize_start_filebased_preload']);
@@ -1788,6 +1798,21 @@ class LwsOptimize
         // Do nothing if preloading
         $hta .= "RewriteCond %{HTTP_USER_AGENT} '!(LWS_Optimize_Preload|LWS_Optimize_Preload_Mobile)' [NC]\n";
 
+        // User-Agents excluded by the user: anywhere in the header, as the PHP check does
+        $excluded_user_agents = LwsOptimizeFileCache::lwsop_excluded_user_agents();
+        if (!empty($excluded_user_agents)) {
+            $excluded_user_agents = array_map(function ($token) {
+                return preg_quote($token, '/');
+            }, $excluded_user_agents);
+            $hta .= "RewriteCond %{HTTP_USER_AGENT} !(" . implode('|', $excluded_user_agents) . ") [NC]\n";
+        }
+
+        // Cookies excluded by the user, matched on the cookie name (case-sensitive, as in PHP)
+        $excluded_cookies = LwsOptimizeFileCache::lwsop_excluded_cookies_htaccess_regex();
+        if ($excluded_cookies !== null) {
+            $hta .= "RewriteCond %{HTTP_COOKIE} !(^|;\s*)($excluded_cookies)=\n";
+        }
+
         // // Check if HTTPS
         // if(preg_match("/^https:\/\//", home_url())){
         //     $hta .= "RewriteCond %{HTTPS} =on\n";
@@ -2295,6 +2320,23 @@ class LwsOptimize
         });
 
         return array_unique($urls);
+    }
+
+    /**
+     * Elementor just deleted every generated post-XXX.css file. Cached pages still link
+     * to them and, being served without PHP, never trigger their regeneration: purge
+     * everything so the next render rebuilds both the page and its CSS.
+     */
+    public function lwsop_purge_on_elementor_clear_cache()
+    {
+        // "Internal embedding" print method: the CSS lives inside the HTML, nothing breaks
+        if (self::$lwsop_elementor_purged || get_option('elementor_css_print_method') === 'internal') {
+            return;
+        }
+
+        // Elementor may clear its files several times in one request (e.g. during an upgrade)
+        self::$lwsop_elementor_purged = true;
+        $this->lws_optimize_clean_all_filebased_cache('elementor/core/files/clear_cache');
     }
 
     /**

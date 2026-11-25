@@ -3161,3 +3161,24 @@ msgstr "Les URL à exclure de la purge n'ont pas pu être enregistrées car aucu
 
 msgid "The URLs to exclude from the purge could not be saved because an error occurred"
 msgstr "Les URL à exclure de la purge n'ont pas pu être enregistrées car une erreur est survenue"
+
+msgid "Exclude User-Agents"
+msgstr "Exclure des User-Agents"
+
+msgid "Exclude User-Agents from the cache"
+msgstr "Exclure des User-Agents de la mise en cache"
+
+msgid "The User-Agents have been saved"
+msgstr "Les User-Agents ont bien été sauvegardés"
+
+msgid "The User-Agents have been saved, but these entries were ignored (allowed characters: letters, digits, \".\", \"_\" and \"-\"):"
+msgstr "Les User-Agents ont été sauvegardés, mais ces entrées ont été ignorées (caractères autorisés : lettres, chiffres, « . », « _ » et « - ») :"
+
+msgid "The User-Agents could not be saved because an error occurred"
+msgstr "Les User-Agents n'ont pas pu être sauvegardés car une erreur est survenue"
+
+msgid "The User-Agents could not be loaded"
+msgstr "Les User-Agents n'ont pas pu être chargés"
+
+msgid "Visitors whose User-Agent contains one of these values are never served from the cache, e.g. ChatGPT-User, Claude-User or Perplexity-User. Allowed characters: letters, digits, \".\", \"_\" and \"-\"."
+msgstr "Les visiteurs dont le User-Agent contient l'une de ces valeurs ne reçoivent jamais de page en cache, par exemple ChatGPT-User, Claude-User ou Perplexity-User. Caractères autorisés : lettres, chiffres, « . », « _ » et « - »."

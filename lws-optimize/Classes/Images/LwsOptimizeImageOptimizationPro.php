@@ -1826,7 +1826,6 @@ class LwsOptimizeImageOptimizationPro
 
         $response = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
 
         if ($code == 402) {
             $result = json_decode($response, true);

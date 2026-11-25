@@ -3,7 +3,7 @@ Contributors: aurelienlws
 Tags: cache, optimize, performance, avif, lazyload
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 4.1.7
+Stable tag: 4.1.9
 Requires PHP: 7.4
 Author: LWS
 Author URI: https://www.lws.fr/
@@ -185,6 +185,20 @@ After activation, we recommend starting with the pre-configured optimization pro
 8. Built-in PageSpeed testing with history tracking
 
 == Changelog ==
+
+= 4.1.9 =
+- HTML minification no longer prints script templates as text: on WooCommerce variable products, the "Sorry, this product is unavailable" template showed up at the top of the page and moved the rest of the head (scripts, styles, meta tags) into the body. Purge the cache after updating so that the pages already cached are fixed
+- "Delay JS" now only delays JavaScript: templates, JSON-LD structured data, import maps and scripts blocked by cookie consent plugins (type="text/plain") are left untouched. Their content was replaced by a placeholder until the first user interaction, so the WooCommerce variation templates could not be read when the product page loaded
+
+= 4.1.8 =
+- New "Exclude User-Agents" window in the cache settings: visitors whose User-Agent contains one of the listed values (e.g. ChatGPT-User, Claude-User, Perplexity-User) are never served a cached page, so the plugins that track them see every visit. Allowed characters: letters, digits, ".", "_" and "-"
+- Excluded cookies are now also checked by the .htaccess rules: pages served directly by Apache were still sent to visitors carrying them
+- Excluded cookies written with ".*" (e.g. "wordpress_logged_in_.*"), the syntax shown in the cookie exclusion window, now work: only "*" did, so these cookies were not excluded
+- The .htaccess rules are rewritten after each update of the plugin, so the rules of a new version apply without saving the settings again: this had stopped happening after version 3.3.11
+- The cache is now fully purged when Elementor deletes its CSS files (Elementor update, "Regenerate CSS & Data", Site Settings save): cached pages kept linking to stylesheets that no longer existed and showed up unstyled. Skipped when Elementor's CSS print method is "Internal embedding"
+- Only administrators can change the excluded cookies
+- The last field of the cookie exclusion window can be emptied again: the "-" button did nothing
+- Removed a call to curl_close(), which does nothing since PHP 8.0 and is deprecated in PHP 8.5
 
 = 4.1.7 =
 - Pages no longer wait for the LWS Critical CSS and unused CSS services: both now run in the background, one page at a time, and the cached page is refreshed once its result is ready. An uncached page could keep two PHP workers busy for a minute or more

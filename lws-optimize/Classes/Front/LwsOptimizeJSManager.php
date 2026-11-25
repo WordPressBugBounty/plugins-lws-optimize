@@ -656,9 +656,14 @@ class LwsOptimizeJSManager
                     continue;
                 }
 
-                // Skip type=module scripts — they have their own deferred execution model
-                if (preg_match('/\btype\s*=\s*["\']module["\']/i', $element)) {
-                    continue;
+                // Only delay classic JavaScript: modules have their own deferred execution model, and other
+                // types (text/template, application/ld+json, importmap...) are data blocks read by other scripts
+                preg_match('/^<script[^>]*>/i', $element, $opening_tag);
+                if (preg_match('/(?<![\w-])type\s*=\s*["\']?\s*([^"\'\s>;]+)/i', $opening_tag[0] ?? '', $type_match)) {
+                    $js_types = ['text/javascript', 'application/javascript', 'application/x-javascript', 'text/ecmascript', 'application/ecmascript'];
+                    if (!in_array(strtolower($type_match[1]), $js_types, true)) {
+                        continue;
+                    }
                 }
 
                 // Check if it's an external script

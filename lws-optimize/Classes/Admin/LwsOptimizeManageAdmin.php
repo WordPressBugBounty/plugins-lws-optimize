@@ -177,6 +177,9 @@ class LwsOptimizeManageAdmin extends LwsOptimize
             // Update the excluded-URLs array
             add_action("wp_ajax_lwsop_save_excluded_url", [$this, "lwsop_save_urls_fb"]);
             add_action("wp_ajax_lwsop_save_excluded_cookies", [$this, "lwsop_save_cookies_fb"]);
+            // Fetch/update the User-Agents that must never be served from the cache
+            add_action("wp_ajax_lwsop_get_excluded_useragents", [$this, "lwsop_exclude_useragents_fb"]);
+            add_action("wp_ajax_lwsop_save_excluded_useragents", [$this, "lwsop_save_useragents_fb"]);
             // Fetch/update the URLs that must never be emptied by the autopurge
             add_action("wp_ajax_lwsop_get_purge_excluded_url", [$this, "lwsop_purge_exclude_urls_fb"]);
             add_action("wp_ajax_lwsop_save_purge_excluded_url", [$this, "lwsop_save_purge_urls_fb"]);
@@ -1699,6 +1702,9 @@ class LwsOptimizeManageAdmin extends LwsOptimize
         // Add all Cookies to an array, but ignore empty cookies
         // If all fields are empty, remove the option from DB
         check_ajax_referer('lwsop_save_excluded_cookies_nonce', '_ajax_nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json(array('code' => "FORBIDDEN", 'data' => array(), 'domain' => site_url()));
+        }
 
         if (isset($_POST['data'])) {
             $urls = array();
@@ -1717,9 +1723,67 @@ class LwsOptimizeManageAdmin extends LwsOptimize
 
             update_option('lws_optimize_config_array', $optimize_options);
 
+            // Excluded cookies are also checked by the .htaccess rules
+            $this->lwsop_refresh_cache_htaccess();
+
             wp_send_json(array('code' => "SUCCESS", "data" => $urls));
         }
         wp_send_json(array('code' => "NO_DATA", 'data' => wp_unslash($_POST), 'domain' => site_url()));
+    }
+
+    public function lwsop_exclude_useragents_fb()
+    {
+        check_ajax_referer('lwsop_get_excluded_useragents_nonce', '_ajax_nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json(array('code' => "FORBIDDEN", 'data' => array(), 'domain' => site_url()));
+        }
+
+        wp_send_json(array('code' => "SUCCESS", 'data' => LwsOptimizeFileCache::lwsop_excluded_user_agents(), 'domain' => site_url()));
+    }
+
+    public function lwsop_save_useragents_fb()
+    {
+        check_ajax_referer('lwsop_save_excluded_useragents_nonce', '_ajax_nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json(array('code' => "FORBIDDEN", 'data' => array(), 'domain' => site_url()));
+        }
+
+        // An empty list is sent as no data at all: it clears the exclusions
+        $posted = isset($_POST['data']) && is_array($_POST['data']) ? wp_unslash($_POST['data']) : array();
+
+        $tokens = array();
+        $rejected = array();
+        foreach ($posted as $data) {
+            $value = isset($data['value']) ? trim(sanitize_text_field($data['value'])) : '';
+            if ($value === '') {
+                continue;
+            }
+            if (LwsOptimizeFileCache::lwsop_is_valid_user_agent_token($value)) {
+                $tokens[] = $value;
+            } else {
+                $rejected[] = $value;
+            }
+        }
+        $tokens = array_values(array_unique($tokens));
+
+        $optimize_options = get_option('lws_optimize_config_array', []);
+        $optimize_options['filebased_cache']['exclusions_useragents'] = $tokens;
+        update_option('lws_optimize_config_array', $optimize_options);
+
+        $this->lwsop_refresh_cache_htaccess();
+
+        wp_send_json(array('code' => "SUCCESS", 'data' => $tokens, 'rejected' => $rejected));
+    }
+
+    /**
+     * Rewrites the caching rules of the .htaccess, when they are enabled, so they
+     * reflect the exclusions just saved.
+     */
+    private function lwsop_refresh_cache_htaccess()
+    {
+        if ($this->lwsop_check_option('htaccess_rules')['state'] === "true") {
+            $this->lws_optimize_set_cache_htaccess();
+        }
     }
 
 

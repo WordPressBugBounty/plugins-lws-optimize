@@ -371,18 +371,7 @@ class LwsOptimizeFileCache
                 $exclusions = $exclusions['data']['exclusions'] ?? null;
 
                 if ($exclusions === null || empty($exclusions)) {
-                    // Use voku/html-min to minify the HTML
-                    $htmlMin = new \voku\helper\HtmlMin();
-                    // Configure advanced minification options
-                    $htmlMin->doOptimizeViaHtmlDomParser(true);   // Enable HTML DOM optimization
-                    $htmlMin->doRemoveComments(true);             // Remove HTML comments
-                    $htmlMin->doRemoveWhitespaceAroundTags(true); // Remove whitespace around tags
-                    $htmlMin->doRemoveOmittedQuotes(false);       // Don't remove quotes to preserve attribute values
-                    $htmlMin->doRemoveOmittedHtmlTags(false);     // Don't remove optional HTML tags
-                    $htmlMin->doSumUpWhitespace(true);            // Combine multiple whitespace
-                    $htmlMin->doRemoveHttpPrefixFromAttributes(true); // Remove http: when possible
-
-                    $modified = $htmlMin->minify($modified);
+                    $modified = $this->lwsop_minify_html($modified);
                 } else {
                     $no_minify = false;
                     $request_uri = isset($_SERVER["REQUEST_URI"]) ? sanitize_text_field(wp_unslash($_SERVER["REQUEST_URI"])) : '';
@@ -393,17 +382,7 @@ class LwsOptimizeFileCache
                     }
 
                     if (!$no_minify) {
-                        $htmlMin = new \voku\helper\HtmlMin();
-                        // Configure advanced minification options
-                        $htmlMin->doOptimizeViaHtmlDomParser(true);   // Enable HTML DOM optimization
-                        $htmlMin->doRemoveComments(true);             // Remove HTML comments
-                        $htmlMin->doRemoveWhitespaceAroundTags(true); // Remove whitespace around tags
-                        $htmlMin->doRemoveOmittedQuotes(false);       // Don't remove quotes to preserve attribute values
-                        $htmlMin->doRemoveOmittedHtmlTags(false);     // Don't remove optional HTML tags
-                        $htmlMin->doSumUpWhitespace(true);            // Combine multiple whitespace
-                        $htmlMin->doRemoveWhitespaceAroundTags(true); // Remove whitespace around tags
-                        $htmlMin->doRemoveHttpPrefixFromAttributes(true); // Remove http: when possible
-                        $modified = $htmlMin->minify($modified);
+                        $modified = $this->lwsop_minify_html($modified);
                     }
                 }
             }
@@ -489,6 +468,32 @@ class LwsOptimizeFileCache
                 }
             }
         }
+    }
+
+    /**
+     * Minify the page HTML with voku/html-min.
+     */
+    private function lwsop_minify_html($html)
+    {
+        $htmlMin = new \voku\helper\HtmlMin();
+        $htmlMin->doOptimizeViaHtmlDomParser(true);   // Enable HTML DOM optimization
+        $htmlMin->doRemoveComments(true);             // Remove HTML comments
+        $htmlMin->doRemoveWhitespaceAroundTags(true); // Remove whitespace around tags
+        $htmlMin->doRemoveOmittedQuotes(false);       // Don't remove quotes to preserve attribute values
+        $htmlMin->doRemoveOmittedHtmlTags(false);     // Don't remove optional HTML tags
+        $htmlMin->doSumUpWhitespace(true);            // Combine multiple whitespace
+        $htmlMin->doRemoveHttpPrefixFromAttributes(true); // Remove http: when possible
+
+        // voku 4.x renames <script type="text/template|text/html"> blocks without template syntax
+        // to a "_"-prefixed tag that libxml2 (2.9.14 included) reads as text: the block is printed
+        // on the page. A needle found in every block sends them all to the placeholder path, which
+        // keeps the <script> tag and its content untouched. PHP 8 matches an empty needle in any
+        // block; PHP 7 rejects empty needles, so common characters are used (empty blocks excluded).
+        $htmlMin->overwriteTemplateLogicSyntaxInSpecialScriptTags(
+            PHP_VERSION_ID >= 80000 ? [''] : ['<', ' ', "\n", "\t", '{', '+']
+        );
+
+        return $htmlMin->minify($html);
     }
 
     /**
@@ -674,10 +679,100 @@ class LwsOptimizeFileCache
             return false;
         }
 
-        $pattern = preg_replace('/(?<!\\\)\*/', '.*', $pattern);
-        $regex_pattern = "#^" . str_replace('\.\*', '.*', preg_quote($pattern, '#')) . "$#";
+        $regex_pattern = "#^" . self::lwsop_exclusion_pattern_to_regex($pattern) . "$#";
 
         return (bool) preg_match($regex_pattern, $subject);
+    }
+
+    /**
+     * Converts a user exclusion pattern into a regex body (no anchors, no
+     * delimiters): '*' becomes '.*', everything else is literal.
+     */
+    public static function lwsop_exclusion_pattern_to_regex($pattern)
+    {
+        $pattern = preg_replace('/(?<!\\\)\*/', '.*', (string) $pattern);
+
+        return str_replace('\.\*', '.*', preg_quote($pattern, '#'));
+    }
+
+    /**
+     * Whether a User-Agent token can be stored and written into the .htaccess:
+     * letters, digits, '.', '_' and '-' only, so it can neither break the file
+     * nor inject a directive.
+     */
+    public static function lwsop_is_valid_user_agent_token($token)
+    {
+        return is_string($token) && (bool) preg_match('/^[A-Za-z0-9._-]{2,100}$/', $token);
+    }
+
+    /**
+     * User-Agent tokens excluded from the cache. Re-validated on read, as the
+     * option may have been changed outside the admin form.
+     */
+    public static function lwsop_excluded_user_agents()
+    {
+        $optimize_options = get_option('lws_optimize_config_array', []);
+        $tokens = $optimize_options['filebased_cache']['exclusions_useragents'] ?? [];
+
+        if (!is_array($tokens)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter($tokens, [self::class, 'lwsop_is_valid_user_agent_token'])));
+    }
+
+    /**
+     * Whether the visitor's User-Agent contains one of the excluded tokens (case-insensitive).
+     */
+    private function lwsop_request_has_excluded_user_agent()
+    {
+        $user_agent = isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'])) : '';
+        if ($user_agent === '') {
+            return false;
+        }
+
+        foreach (self::lwsop_excluded_user_agents() as $token) {
+            if (stripos($user_agent, $token) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Regex matching the excluded cookie names inside a Cookie header, for the
+     * .htaccess, or null if there is none. Only patterns made of characters valid
+     * in a cookie name are kept; the others still apply on the PHP side.
+     */
+    public static function lwsop_excluded_cookies_htaccess_regex()
+    {
+        $optimize_options = get_option('lws_optimize_config_array', []);
+        $cookies = $optimize_options['filebased_cache']['exclusions_cookies'] ?? [];
+
+        if (!is_array($cookies)) {
+            return null;
+        }
+
+        $regexes = [];
+        foreach ($cookies as $cookie) {
+            if (!is_string($cookie) || !preg_match('/^[A-Za-z0-9_.*-]+$/', $cookie)) {
+                continue;
+            }
+            // A wildcard must not run past the cookie name into the next cookie
+            $regexes[] = str_replace('.*', '[^;=]*', self::lwsop_exclusion_pattern_to_regex(self::lwsop_cookie_pattern($cookie)));
+        }
+
+        return empty($regexes) ? null : implode('|', array_unique($regexes));
+    }
+
+    /**
+     * Cookie patterns also take ".*" as a wildcard: it is the syntax shown in
+     * the cookie exclusion window.
+     */
+    private static function lwsop_cookie_pattern($pattern)
+    {
+        return is_string($pattern) ? str_replace('.*', '*', $pattern) : $pattern;
     }
 
     /**
@@ -686,11 +781,11 @@ class LwsOptimizeFileCache
     public function lwsop_page_has_excluded_cookies()
     {
         $optimize_options = get_option('lws_optimize_config_array', []);
-        if (!isset($optimize_options['filebased_cache']['exclusions_cookies'])) {
+        if (!isset($optimize_options['filebased_cache']['exclusions_cookies']) || !is_array($optimize_options['filebased_cache']['exclusions_cookies'])) {
             return false;
         }
 
-        $excluded_cookies = $optimize_options['filebased_cache']['exclusions_cookies'];
+        $excluded_cookies = array_map([self::class, 'lwsop_cookie_pattern'], $optimize_options['filebased_cache']['exclusions_cookies']);
         foreach ($excluded_cookies as $cookie) {
             foreach ($_COOKIE as $key => $value) {
                 if (self::lwsop_matches_exclusion_pattern($key, $cookie)) {
@@ -936,6 +1031,11 @@ class LwsOptimizeFileCache
 
         // If there is no User Agent defined, do not cache ; It may also have been a request from a CDM, which we do not cache
         if (empty($_SERVER['HTTP_USER_AGENT'])) {
+            return false;
+        }
+
+        // User-Agents the user wants handled by WordPress (e.g. AI assistants tracked by an analytics plugin)
+        if ($this->lwsop_request_has_excluded_user_agent()) {
             return false;
         }
 

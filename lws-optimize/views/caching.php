@@ -244,6 +244,11 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
                     <?php esc_html_e('Exclude Cookies', 'lws-optimize'); ?>
                 </span>
             </button>
+            <button type="button" class="lwsop_darkblue_button" id="lws_op_fb_cache_exclusion_useragent_manage" data-toggle="modal" data-target="#lwsop_exclude_useragents">
+                <span>
+                    <?php esc_html_e('Exclude User-Agents', 'lws-optimize'); ?>
+                </span>
+            </button>
             <button type="button" class="lwsop_darkblue_button" id="lws_op_fb_cache_manage_specificurl" data-toggle="modal" data-target="#lwsop_specify_urls">
                 <span>
                     <?php esc_html_e('Specify URLs', 'lws-optimize'); ?>
@@ -539,6 +544,18 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
             <h2 class="lwsop_exclude_title"><?php esc_html_e('Exclude Cookies from the cache', 'lws-optimize'); ?></h2>
             <form method="POST" id="lwsop_form_exclude_cookies"></form>
             <div class="lwsop_modal_buttons" id="lwsop_exclude_cookies_modal_buttons">
+                <button type="button" class="lwsop_closebutton" data-dismiss="modal"><?php esc_html_e('Close', 'lws-optimize'); ?></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="lwsop_exclude_useragents" tabindex='-1' aria-hidden='true'>
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <h2 class="lwsop_exclude_title"><?php esc_html_e('Exclude User-Agents from the cache', 'lws-optimize'); ?></h2>
+            <form method="POST" id="lwsop_form_exclude_useragents"></form>
+            <div class="lwsop_modal_buttons" id="lwsop_exclude_useragents_modal_buttons">
                 <button type="button" class="lwsop_closebutton" data-dismiss="modal"><?php esc_html_e('Close', 'lws-optimize'); ?></button>
             </div>
         </div>
@@ -871,7 +888,7 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
                 element_remove.remove();
             } else {
                 // Empty the last remaining field instead of removing it
-                element.parentNode.parentNode.childNodes[3].value = "";
+                element.closest('.lwsop_exclude_element').querySelector('input').value = "";
             }
         }
 
@@ -880,7 +897,7 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
             let element_create = element.parentNode.parentNode;
 
             let new_element = document.createElement("div");
-            let isCookieModal = element.closest('#lwsop_exclude_cookies') !== null;
+            let isCookieModal = element.closest('#lwsop_exclude_cookies, #lwsop_exclude_useragents') !== null;
 
             let htmlContent = isCookieModal ? `
             <input type="text" class="lwsop_exclude_input" name="lwsop_exclude_url" value="">
@@ -943,6 +960,27 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
             }, 10000);
 
             let form = document.getElementById('lwsop_form_exclude_cookies');
+            if (form !== null) {
+                form.dispatchEvent(new Event('submit'));
+            }
+        }
+
+        if (element.getAttribute('id') == "lwsop_submit_excluded_useragents_form") {
+            originalText = element.innerHTML;
+            element.innerHTML = `
+                <span name="loading" style="padding-left:5px">
+                    <img style="vertical-align:sub; margin-right:5px" src="<?php echo esc_url(dirname(plugin_dir_url(__FILE__)) . '/images/loading.svg') ?>" alt="" width="18px" height="18px">
+                </span>
+            `;
+            element.disabled = true;
+            setTimeout(function() {
+                if (originalText) {
+                    element.innerHTML = originalText;
+                    element.disabled = false;
+                }
+            }, 10000);
+
+            let form = document.getElementById('lwsop_form_exclude_useragents');
             if (form !== null) {
                 form.dispatchEvent(new Event('submit'));
             }
@@ -1146,6 +1184,48 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
                             break;
                         default:
                             callPopup('error', `<?php esc_html_e('The cookies could not be saved because an error occurred', 'lws-optimize'); ?>`);
+                            break;
+                    }
+                },
+                error: function(error) {
+                    console.log(error);
+                }
+            });
+        });
+    }
+
+    if (document.getElementById('lwsop_form_exclude_useragents')) {
+        document.getElementById('lwsop_form_exclude_useragents').addEventListener("submit", function(event) {
+            event.preventDefault();
+            let formData = jQuery(this).serializeArray();
+            let ajaxRequest = jQuery.ajax({
+                url: ajaxurl,
+                type: "POST",
+                timeout: 120000,
+                context: document.body,
+                data: {
+                    data: formData,
+                    _ajax_nonce: '<?php echo esc_attr(wp_create_nonce('lwsop_save_excluded_useragents_nonce')); ?>',
+                    action: "lwsop_save_excluded_useragents"
+                },
+                success: function(returnData) {
+                    if (!isValidResponse(returnData)) {
+                        console.error('Invalid AJAX response', returnData);
+                        return;
+                    }
+
+                    jQuery(document.getElementById('lwsop_exclude_useragents')).modal('hide');
+                    switch (returnData['code']) {
+                        case 'SUCCESS':
+                            let rejected = returnData['rejected'] || [];
+                            if (rejected.length) {
+                                callPopup('warning', `<?php esc_html_e('The User-Agents have been saved, but these entries were ignored (allowed characters: letters, digits, ".", "_" and "-"):', 'lws-optimize'); ?> ` + rejected.map(lwsopEscapeHtml).join(', '));
+                            } else {
+                                callPopup('success', `<?php esc_html_e('The User-Agents have been saved', 'lws-optimize'); ?>`);
+                            }
+                            break;
+                        default:
+                            callPopup('error', `<?php esc_html_e('The User-Agents could not be saved because an error occurred', 'lws-optimize'); ?>`);
                             break;
                     }
                 },
@@ -1460,6 +1540,66 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
                         break;
                     default:
                         break;
+                }
+            },
+            error: function(error) {
+                console.log(error);
+            }
+        });
+    });
+
+    document.getElementById('lws_op_fb_cache_exclusion_useragent_manage').addEventListener('click', function() {
+        let form = document.getElementById('lwsop_form_exclude_useragents');
+        form.innerHTML = `
+            <div class="loading_animation">
+                <img class="loading_animation_image" alt="Logo Loading" src="<?php echo esc_url(dirname(plugin_dir_url(__FILE__)) . '/images/chargement.svg') ?>" width="120px" height="105px">
+            </div>
+        `;
+        let ajaxRequest = jQuery.ajax({
+            url: ajaxurl,
+            type: "POST",
+            timeout: 120000,
+            context: document.body,
+            data: {
+                _ajax_nonce: '<?php echo esc_attr(wp_create_nonce('lwsop_get_excluded_useragents_nonce')); ?>',
+                action: "lwsop_get_excluded_useragents"
+            },
+            success: function(returnData) {
+                if (!isValidResponse(returnData)) {
+                    console.error('Invalid AJAX response', returnData);
+                    return;
+                }
+
+                document.getElementById('lwsop_exclude_useragents_modal_buttons').innerHTML = `
+                    <button type="button" class="lwsop_closebutton" data-dismiss="modal"><?php esc_html_e('Close', 'lws-optimize'); ?></button>
+                    <button type="button" id="lwsop_submit_excluded_useragents_form" class="lwsop_validatebutton">
+                        <img src="<?php echo esc_url(plugins_url('images/enregistrer.svg', __DIR__)) ?>" alt="Logo Disquette" width="20px" height="20px">
+                        <?php esc_html_e('Save', 'lws-optimize'); ?>
+                    </button>
+                `;
+
+                if (returnData['code'] !== 'SUCCESS') {
+                    form.innerHTML = '';
+                    callPopup('error', `<?php esc_html_e('The User-Agents could not be loaded', 'lws-optimize'); ?>`);
+                    return;
+                }
+
+                // At least one (empty) row so the user can add an entry
+                let useragents = returnData['data'].length ? returnData['data'] : [''];
+                form.innerHTML = `
+                <div class="lwsop_modal_infobubble">
+                    <?php esc_html_e('Visitors whose User-Agent contains one of these values are never served from the cache, e.g. ChatGPT-User, Claude-User or Perplexity-User. Allowed characters: letters, digits, ".", "_" and "-".', 'lws-optimize'); ?>
+                </div>`;
+                for (let i in useragents) {
+                    form.insertAdjacentHTML('beforeend', `
+                        <div class="lwsop_exclude_element">
+                            <input type="text" class="lwsop_exclude_input" name="lwsop_exclude_url" value="` + lwsopEscapeHtml(useragents[i]) + `">
+                            <div class="lwsop_exclude_action_buttons">
+                                <div class="lwsop_exclude_action_button red" name="lwsop_less_urls">-</div>
+                                <div class="lwsop_exclude_action_button green" name="lwsop_more_urls">+</div>
+                            </div>
+                        </div>
+                    `);
                 }
             },
             error: function(error) {
