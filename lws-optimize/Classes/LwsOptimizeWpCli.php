@@ -643,11 +643,7 @@ class LwsOptimizeWpCli {
             $redis = true;
         } else {
             if (class_exists('Memcached')) {
-                $memcached = new \Memcached();
-                if (empty($memcached->getServerList())) {
-                    $memcached->addServer('localhost', 11211);
-                }
-
+                $memcached = $optimize->lwsop_memcached_client();
                 if ($memcached->getVersion() !== false) {
                     $memcached_state = true;
                 }
@@ -661,12 +657,15 @@ class LwsOptimizeWpCli {
                         'state' => $state && $memcached_state,
                         'memcached_module' => $memcached_state,
                         'redis' => $redis,
+                        'server' => $optimize->lwsop_memcached_server_label(),
+                        'server_source' => $optimize->lwsop_get_memcached_server()['source'],
                     ]));
                     return  0;
                 } else {
                     \WP_CLI::success('Memcached status retrieved: ');
                     // Check if Memecached is used (activated AND module available)
                     \WP_CLI::line('*  Memcached state: ' . ($state && $memcached_state ? 'Enabled' : 'Disabled'));
+                    \WP_CLI::line('*  Memcached server: ' . $optimize->lwsop_memcached_server_label() . ' (' . $optimize->lwsop_get_memcached_server()['source'] . ')');
                     // Warning that RedisCache is activated (so Memcached is not used)
                     if ($redis) {
                         \WP_CLI::line('*  RedisCache plugin is activated, Memcached is not used');
@@ -692,10 +691,7 @@ class LwsOptimizeWpCli {
                 $options['memcached']['state'] = "true";
                 if (update_option('lws_optimize_config_array', $options)) {
                     if (isset($GLOBALS['lws_optimize'])) {
-                        $GLOBALS['lws_optimize']->lwsop_safe_write_dropin(
-                            LWSOP_OBJECTCACHE_PATH,
-                            LWS_OP_DIR . '/views/object-cache.php'
-                        );
+                        $GLOBALS['lws_optimize']->lwsop_write_memcached_dropin();
                     }
                     if ($env['severity'] === 'warning') {
                         \WP_CLI::warning('Memcached activated WITH warning: ' . $env['message']);

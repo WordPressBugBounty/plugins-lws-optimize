@@ -472,15 +472,31 @@ class LwsOptimize
             return;
         }
 
-        $optimize_options = get_option('lws_optimize_config_array', []);
-
         // Object cache drop-in lifecycle.
         // CRITICAL: never delete or overwrite the drop-in if it belongs to a third party
         // (Redis Object Cache, W3TC, wp-redis, etc.) — always go through the safe helpers.
-        if ($this->lwsop_check_option('memcached')['state'] === "true") {
+        if ($this->lwsop_check_option('memcached')['state'] !== "true") {
+            // Memcached disabled → remove OUR drop-in. lwsop_memcached_dropin only exists while
+            // we have one installed, so another plugin's drop-in is not re-read on every request.
+            if (get_option('lwsop_memcached_dropin') !== false) {
+                $this->lwsop_safe_delete_dropin(LWSOP_OBJECTCACHE_PATH);
+                if (!file_exists(LWSOP_OBJECTCACHE_PATH) || $this->lwsop_detect_third_party_dropin(LWSOP_OBJECTCACHE_PATH) !== null) {
+                    delete_option('lwsop_memcached_dropin');
+                }
+            }
+            return;
+        }
+
+        // Full validation (network probes) at most every 10 minutes. It runs again at once when
+        // the plugin version or the PHP session settings change, or when Memcached stops
+        // answering: once the drop-in is active, the transient is stored in Memcached itself.
+        $env_key = md5(LWS_OP_VERSION . '|' . ini_get('session.save_handler') . '|' . ini_get('session.save_path'));
+        $validated = false;
+        if (get_transient('lwsop_memcached_env_ok') !== $env_key) {
             $env = $this->lwsop_validate_memcached_environment();
             if (!$env['ok'] && $env['severity'] === 'fatal') {
                 // Auto-disable pour éviter l'écran blanc à la prochaine requête authentifiée.
+                $optimize_options = get_option('lws_optimize_config_array', []);
                 $optimize_options['memcached']['state'] = "false";
                 update_option('lws_optimize_config_array', $optimize_options);
                 $this->lwsop_safe_delete_dropin(LWSOP_OBJECTCACHE_PATH);
@@ -492,18 +508,17 @@ class LwsOptimize
                         FILE_APPEND
                     );
                 }
-            } else {
-                // Install OUR drop-in only if not already present
-                if (!file_exists(LWSOP_OBJECTCACHE_PATH)) {
-                    $this->lwsop_safe_write_dropin(
-                        LWSOP_OBJECTCACHE_PATH,
-                        LWS_OP_DIR . '/views/object-cache.php'
-                    );
-                }
+                return;
             }
-        } else {
-            // Memcached disabled → remove OUR drop-in, but never touch a third-party one.
-            $this->lwsop_safe_delete_dropin(LWSOP_OBJECTCACHE_PATH);
+            set_transient('lwsop_memcached_env_ok', $env_key, 10 * MINUTE_IN_SECONDS);
+            $validated = true;
+        }
+
+        // Install OUR drop-in if missing; after a validation, also rewrite it when the
+        // server or the plugin version changed.
+        if (!file_exists(LWSOP_OBJECTCACHE_PATH)
+            || ($validated && get_option('lwsop_memcached_dropin') !== $this->lwsop_memcached_dropin_fingerprint())) {
+            $this->lwsop_write_memcached_dropin();
         }
     }
 
@@ -3747,8 +3762,8 @@ class LwsOptimize
      * top10hebergeursweb.com en 4.5.9 : session_start() + drop-in concurrent sur
      * le même backend Memcached sans PREFIX ni locking = race condition fatale.
      *
-     * Hooks pour environnements custom : lwsop_memcached_host (def. 127.0.0.1),
-     * lwsop_memcached_port (def. 11211).
+     * Le serveur testé est celui de lwsop_get_memcached_server(), le même que
+     * celui inscrit dans le drop-in.
      *
      * @return array{ok:bool, severity:'fatal'|'warning'|'info', reason:string, message:string, fix_url?:string, details?:array}
      */
@@ -3765,16 +3780,12 @@ class LwsOptimize
             ];
         }
 
-        $host = apply_filters('lwsop_memcached_host', '127.0.0.1');
-        $port = (int) apply_filters('lwsop_memcached_port', 11211);
+        $server = $this->lwsop_get_memcached_server();
+        $host   = $server['host'];
+        $port   = $server['port'];
 
         // -- Check B : serveur joignable + R/W probe ----------------------
-        $mc = new \Memcached();
-        $mc->addServer($host, $port);
-        $mc->setOption(\Memcached::OPT_CONNECT_TIMEOUT, 200);
-        $mc->setOption(\Memcached::OPT_POLL_TIMEOUT,    200);
-        $mc->setOption(\Memcached::OPT_SEND_TIMEOUT,    200);
-        $mc->setOption(\Memcached::OPT_RECV_TIMEOUT,    200);
+        $mc = $this->lwsop_memcached_client();
 
         $probe_key   = 'lwsop_probe_' . uniqid('', true) . random_int(1000, 9999);
         $probe_value = (string) microtime(true);
@@ -3789,11 +3800,11 @@ class LwsOptimize
                 'severity' => 'fatal',
                 'reason'   => 'memcached_unreachable_or_broken',
                 'message'  => sprintf(
-                    /* translators: 1: host, 2: port, 3: Memcached result message, 4: Memcached result code */
-                    __('Could not read/write to the Memcached server (%1$s:%2$d). Memcached code: %3$s (%4$d). Service down or network blocked?', 'lws-optimize'),
-                    $host, $port, $mc->getResultMessage(), $rc
+                    /* translators: 1: Memcached server (host:port or Unix socket path), 2: Memcached result message, 3: Memcached result code */
+                    __('Could not read/write to the Memcached server (%1$s). Memcached code: %2$s (%3$d). Service down or network blocked?', 'lws-optimize'),
+                    $this->lwsop_memcached_server_label(), $mc->getResultMessage(), $rc
                 ),
-                'details'  => ['host' => $host, 'port' => $port, 'result_code' => $rc],
+                'details'  => ['host' => $host, 'port' => $port, 'source' => $server['source'], 'result_code' => $rc],
             ];
         }
 
@@ -3802,10 +3813,15 @@ class LwsOptimize
         $session_path    = (string) ini_get('session.save_path');
 
         if (in_array($session_handler, ['memcached', 'memcache'], true)) {
-            $session_targets_same_memcached =
-                (strpos($session_path, $host . ':' . $port) !== false) ||
-                (strpos($session_path, 'localhost:' . $port) !== false) ||
-                (strpos($session_path, '127.0.0.1:' . $port) !== false);
+            if ($port === 0) {
+                // Socket Unix : seules les sessions sur ce même socket partagent l'instance
+                $session_targets_same_memcached = strpos($session_path, $host) !== false;
+            } else {
+                $session_targets_same_memcached =
+                    (strpos($session_path, $host . ':' . $port) !== false) ||
+                    (strpos($session_path, 'localhost:' . $port) !== false) ||
+                    (strpos($session_path, '127.0.0.1:' . $port) !== false);
+            }
 
             if ($session_targets_same_memcached) {
                 // Si PREFIX= présent, les namespaces sont isolés → pas de conflit
@@ -3876,8 +3892,124 @@ class LwsOptimize
             'severity' => 'info',
             'reason'   => 'all_checks_passed',
             'message'  => __('Memcached environment validated.', 'lws-optimize'),
-            'details'  => ['host' => $host, 'port' => $port],
+            'details'  => ['host' => $host, 'port' => $port, 'source' => $server['source']],
         ];
+    }
+
+    /**
+     * Serveur Memcached utilisé par le plugin et inscrit dans le drop-in, par ordre de priorité :
+     *  1. constantes LWSOP_MEMCACHED_HOST / LWSOP_MEMCACHED_PORT définies dans wp-config.php ;
+     *  2. socket privé du compte cPanel ($HOME/.cpanel/memcached.sock) ;
+     *  3. instance locale 127.0.0.1:11211.
+     * Un socket Unix s'indique par son chemin absolu ; son port vaut 0.
+     * Si le socket cPanel existe, il est retenu même s'il ne répond pas : on ne
+     * retombe jamais silencieusement sur l'instance partagée.
+     *
+     * @return array{host:string, port:int, source:'constant'|'cpanel'|'default'}
+     */
+    public function lwsop_get_memcached_server()
+    {
+        static $server = null;
+        if ($server !== null) {
+            return $server;
+        }
+
+        if (defined('LWSOP_MEMCACHED_HOST') && (string) LWSOP_MEMCACHED_HOST !== '') {
+            $host = (string) LWSOP_MEMCACHED_HOST;
+            $port = defined('LWSOP_MEMCACHED_PORT') ? (int) LWSOP_MEMCACHED_PORT : 11211;
+            $server = ['host' => $host, 'port' => strpos($host, '/') === 0 ? 0 : $port, 'source' => 'constant'];
+            return $server;
+        }
+
+        $home = $this->lwsop_get_home_dir();
+        if ($home !== '') {
+            $socket = rtrim($home, '/') . '/.cpanel/memcached.sock';
+            // @ : open_basedir peut interdire le test
+            if (@file_exists($socket)) {
+                $server = ['host' => $socket, 'port' => 0, 'source' => 'cpanel'];
+                return $server;
+            }
+        }
+
+        $server = ['host' => '127.0.0.1', 'port' => 11211, 'source' => 'default'];
+        return $server;
+    }
+
+    /**
+     * Dossier personnel de l'utilisateur système qui exécute PHP, ou '' si introuvable.
+     * HOME est souvent absent sous PHP-FPM / LSAPI, d'où la lecture via posix en premier.
+     */
+    private function lwsop_get_home_dir()
+    {
+        if (function_exists('posix_getpwuid') && function_exists('posix_geteuid')) {
+            $user = @posix_getpwuid(posix_geteuid());
+            if (!empty($user['dir'])) {
+                return (string) $user['dir'];
+            }
+        }
+        $home = getenv('HOME');
+        return is_string($home) ? $home : '';
+    }
+
+    /**
+     * Libellé du serveur Memcached pour l'affichage : chemin du socket ou hôte:port.
+     */
+    public function lwsop_memcached_server_label()
+    {
+        $server = $this->lwsop_get_memcached_server();
+        return $server['port'] === 0 ? $server['host'] : $server['host'] . ':' . $server['port'];
+    }
+
+    /**
+     * Client Memcached relié au serveur retenu, avec des délais courts pour ne pas
+     * bloquer la page si le serveur ne répond pas. null si l'extension PHP est absente.
+     *
+     * @return \Memcached|null
+     */
+    public function lwsop_memcached_client()
+    {
+        if (!class_exists('Memcached')) {
+            return null;
+        }
+        $server = $this->lwsop_get_memcached_server();
+        $mc = new \Memcached();
+        $mc->addServer($server['host'], $server['port']);
+        $mc->setOption(\Memcached::OPT_CONNECT_TIMEOUT, 200);
+        $mc->setOption(\Memcached::OPT_POLL_TIMEOUT,    200);
+        $mc->setOption(\Memcached::OPT_SEND_TIMEOUT,    200);
+        $mc->setOption(\Memcached::OPT_RECV_TIMEOUT,    200);
+        return $mc;
+    }
+
+    /**
+     * Empreinte du drop-in installé : il est réécrit quand le serveur ou la version change.
+     */
+    private function lwsop_memcached_dropin_fingerprint()
+    {
+        $server = $this->lwsop_get_memcached_server();
+        return LWS_OP_VERSION . '|' . $server['host'] . '|' . $server['port'];
+    }
+
+    /**
+     * Installe notre drop-in object-cache.php avec le serveur Memcached retenu inscrit dedans
+     * (le drop-in est chargé avant les plugins et ne peut pas le déterminer lui-même).
+     * Refuse d'écraser le drop-in d'un autre plugin.
+     */
+    public function lwsop_write_memcached_dropin()
+    {
+        $server = $this->lwsop_get_memcached_server();
+        $written = $this->lwsop_safe_write_dropin(
+            LWSOP_OBJECTCACHE_PATH,
+            LWS_OP_DIR . '/views/object-cache.php',
+            [
+                "\$lwsop_memcached_host = '127.0.0.1';" => '$lwsop_memcached_host = ' . var_export($server['host'], true) . ';',
+                '$lwsop_memcached_port = 11211;'        => '$lwsop_memcached_port = ' . (int) $server['port'] . ';',
+            ]
+        );
+        if ($written) {
+            update_option('lwsop_memcached_dropin', $this->lwsop_memcached_dropin_fingerprint(), true);
+        }
+        return $written;
     }
 
     /**
@@ -4055,8 +4187,9 @@ class LwsOptimize
     /**
      * Safely write the LWS Optimize drop-in ONLY if no third-party drop-in is in place.
      * Uses atomic rename to avoid leaving a truncated file on I/O error.
+     * $replacements: optional strtr() map applied to the source content.
      */
-    public function lwsop_safe_write_dropin($path, $source_path)
+    public function lwsop_safe_write_dropin($path, $source_path, $replacements = [])
     {
         $third_party = $this->lwsop_detect_third_party_dropin($path);
         if ($third_party !== null) {
@@ -4075,6 +4208,9 @@ class LwsOptimize
         $content = @file_get_contents($source_path);
         if ($content === false) {
             return false;
+        }
+        if (!empty($replacements)) {
+            $content = strtr($content, $replacements);
         }
 
         $tmp = $path . '.tmp.' . uniqid('', true);

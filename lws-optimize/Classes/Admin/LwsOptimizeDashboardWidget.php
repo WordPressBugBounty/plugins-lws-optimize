@@ -200,12 +200,11 @@ class LwsOptimizeDashboardWidget
     public static function memcached_stats()
     {
         $cfg = get_option('lws_optimize_config_array', []);
-        if (($cfg['memcached']['state'] ?? 'false') !== 'true' || !class_exists('Memcached')) {
+        if (($cfg['memcached']['state'] ?? 'false') !== 'true' || !class_exists('Memcached') || !isset($GLOBALS['lws_optimize'])) {
             return ['active' => false];
         }
         try {
-            $m = new \Memcached();
-            if (empty($m->getServerList())) $m->addServer('localhost', 11211);
+            $m = $GLOBALS['lws_optimize']->lwsop_memcached_client();
             $stats = $m->getStats();
             if (!is_array($stats) || empty($stats)) return ['active' => false];
             $node = reset($stats);

@@ -3,7 +3,7 @@ Contributors: aurelienlws
 Tags: cache, optimize, performance, avif, lazyload
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 4.1.9
+Stable tag: 4.1.10
 Requires PHP: 7.4
 Author: LWS
 Author URI: https://www.lws.fr/
@@ -185,6 +185,17 @@ After activation, we recommend starting with the pre-configured optimization pro
 8. Built-in PageSpeed testing with history tracking
 
 == Changelog ==
+
+= 4.1.10 =
+- Memcached can now use a private Unix socket: on cPanel hostings where each account has its own Memcached instance, the plugin finds $HOME/.cpanel/memcached.sock by itself and uses it instead of the instance shared on 127.0.0.1:11211. If the socket exists but does not answer, Memcached is turned off instead of falling back to the shared instance
+- The Memcached server can be set in wp-config.php with the LWSOP_MEMCACHED_HOST constant (host, or path of a Unix socket) and LWSOP_MEMCACHED_PORT. The server in use, and where it comes from, is shown under the Memcached option and by "wp lwsoptimize memcached status"
+- The lwsop_memcached_host and lwsop_memcached_port filters have been removed: they only changed the server checked when activating Memcached, never the one used by the object cache. Use the constants above instead
+- The object-cache.php file installed for Memcached is now rewritten after each update of the plugin and when the Memcached server changes: an existing file was never updated
+- Opening the LWS Optimize settings page no longer empties the object cache: on a Memcached instance shared by several sites, it emptied the cache of every site on the server
+- With Memcached on, the full check of the Memcached server (test key, statistics) now runs at most every 10 minutes instead of on every request. It still runs at once after an update, after a change of the PHP session settings, or when Memcached stops answering
+- Memcached is still refused when PHP stores its sessions on the same instance, now also when that instance is a Unix socket
+- With Memcached off and an object-cache.php file from another plugin (Redis Object Cache, W3 Total Cache, ...), each request no longer reads that file again nor adds a "refused to delete" line to the LWS Optimize log
+- The Memcached checks of the settings page, the dashboard widget and WP-CLI now give up after 200 ms when the server does not answer
 
 = 4.1.9 =
 - HTML minification no longer prints script templates as text: on WooCommerce variable products, the "Sorry, this product is unavailable" template showed up at the top of the page and moved the rest of the head (scripts, styles, meta tags) into the body. Purge the cache after updating so that the pages already cached are fixed

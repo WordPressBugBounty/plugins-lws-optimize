@@ -9,7 +9,7 @@ use Lws\Classes\RUM\LwsOptimizeRUM;
  * Plugin Name:       LWS Optimize - All-in-One Speed Booster & Cache Tools
  * Plugin URI:        https://www.lws.fr/
  * Description:       Reach better speed and performances with Optimize! Minification, Combination, Media convertion... Everything you need for a better website
- * Version:           4.1.9
+ * Version:           4.1.10
  * Author:            LWS
  * Author URI:        https://www.lws.fr
  * Tested up to:      7.1
@@ -66,7 +66,7 @@ if (!defined('LWS_OP_UPLOADS')) {
 
 // Plugin version, to keep in line with the "Version" header: a change runs the post-update actions
 if (!defined('LWS_OP_VERSION')) {
-    define('LWS_OP_VERSION', '4.1.9');
+    define('LWS_OP_VERSION', '4.1.10');
 }
 
 // lws-optimize/lws-optimize.php
@@ -232,6 +232,8 @@ function lwsoptimize_uninstall_callback() {
     delete_option('lwsop_plugin_version');
     delete_option('lwsop_anon_nonce_life_migrated');
     delete_option('lwsop_htaccess_content_path');
+    delete_option('lwsop_memcached_dropin');
+    delete_transient('lwsop_memcached_env_ok');
 }
 
 // Actions to execute when the plugin is activated / deactivated / deleted / upgraded

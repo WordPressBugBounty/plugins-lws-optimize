@@ -880,10 +880,7 @@ class LwsOptimizeManageAdmin extends LwsOptimize
                 if ($env['severity'] === 'warning') {
                     // Activation OK mais avec avertissement (ex: saturation cache).
                     // On laisse passer mais on enrichit la réponse pour popup orange.
-                    $dropin_ok = $GLOBALS['lws_optimize']->lwsop_safe_write_dropin(
-                        LWSOP_OBJECTCACHE_PATH,
-                        LWS_OP_DIR . '/views/object-cache.php'
-                    );
+                    $dropin_ok = $GLOBALS['lws_optimize']->lwsop_write_memcached_dropin();
                     if (!$dropin_ok) {
                         $optimize_options[$element]['state'] = "false";
                         update_option('lws_optimize_config_array', $optimize_options);
@@ -904,10 +901,7 @@ class LwsOptimizeManageAdmin extends LwsOptimize
                 }
             }
             if (isset($GLOBALS['lws_optimize']) && $state == "true") {
-                $dropin_ok = $GLOBALS['lws_optimize']->lwsop_safe_write_dropin(
-                    LWSOP_OBJECTCACHE_PATH,
-                    LWS_OP_DIR . '/views/object-cache.php'
-                );
+                $dropin_ok = $GLOBALS['lws_optimize']->lwsop_write_memcached_dropin();
                 if (!$dropin_ok) {
                     $optimize_options[$element]['state'] = "false";
                     update_option('lws_optimize_config_array', $optimize_options);
@@ -1160,10 +1154,7 @@ class LwsOptimizeManageAdmin extends LwsOptimize
                     }
                 }
                 if (isset($GLOBALS['lws_optimize']) && $state == "true") {
-                    $dropin_ok = $GLOBALS['lws_optimize']->lwsop_safe_write_dropin(
-                        LWSOP_OBJECTCACHE_PATH,
-                        LWS_OP_DIR . '/views/object-cache.php'
-                    );
+                    $dropin_ok = $GLOBALS['lws_optimize']->lwsop_write_memcached_dropin();
                     if (!$dropin_ok) {
                         $optimize_options[$id]['state'] = "false";
                         update_option('lws_optimize_config_array', $optimize_options);

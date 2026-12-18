@@ -1,6 +1,5 @@
 <?php
 if (!defined('ABSPATH')) exit;
-wp_cache_flush();
 
 function lwsOpSizeConvert($size)
 {
@@ -163,11 +162,7 @@ $lwsoptimize_memcached_locked = false;
 $lwsoptimize_memcache_state = false;
 
 if (class_exists('Memcached')) {
-    $lwsoptimize_memcached = new Memcached();
-    if (empty($lwsoptimize_memcached->getServerList())) {
-        $lwsoptimize_memcached->addServer('localhost', 11211);
-    }
-
+    $lwsoptimize_memcached = $GLOBALS['lws_optimize']->lwsop_memcached_client();
     if ($lwsoptimize_memcached->getVersion() === false) {
         $lwsoptimize_memcached_locked = true;
     } else {
@@ -186,7 +181,11 @@ $lwsoptimize_memcache_available = $lwsoptimize_memcache_state;
 if (!class_exists('Memcached')) {
     $lwsoptimize_memcache_unavailable_reason = __("The PHP « Memcached » extension is not installed on this server. Contact your hosting provider to enable it.", 'lws-optimize');
 } elseif ($lwsoptimize_memcached_locked) {
-    $lwsoptimize_memcache_unavailable_reason = __("The Memcached server is not reachable (localhost:11211). The service may be stopped or blocked by the firewall. Contact your hosting provider.", 'lws-optimize');
+    $lwsoptimize_memcache_unavailable_reason = sprintf(
+        /* translators: %s: Memcached server (host:port or Unix socket path) */
+        __("The Memcached server is not reachable (%s). The service may be stopped or blocked by the firewall. Contact your hosting provider.", 'lws-optimize'),
+        $GLOBALS['lws_optimize']->lwsop_memcached_server_label()
+    );
 } else {
     $lwsoptimize_memcache_unavailable_reason = '';
 }

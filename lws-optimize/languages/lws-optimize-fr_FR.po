@@ -2864,8 +2864,8 @@ msgstr "Memcached n'est pas disponible sur ce serveur"
 msgid "The PHP « Memcached » extension is not installed on this server. Contact your hosting provider to enable it."
 msgstr "L'extension PHP « Memcached » n'est pas installée sur ce serveur. Contactez votre hébergeur pour l'activer."
 
-msgid "The Memcached server is not reachable (localhost:11211). The service may be stopped or blocked by the firewall. Contact your hosting provider."
-msgstr "Le serveur Memcached n'est pas joignable (localhost:11211). Le service est peut-être arrêté ou bloqué par le pare-feu. Contactez votre hébergeur."
+msgid "The Memcached server is not reachable (%s). The service may be stopped or blocked by the firewall. Contact your hosting provider."
+msgstr "Le serveur Memcached n'est pas joignable (%s). Le service est peut-être arrêté ou bloqué par le pare-feu. Contactez votre hébergeur."
 
 msgid "Older than 1 day"
 msgstr "Plus d'1 jour"
@@ -3096,8 +3096,8 @@ msgstr "Une erreur est survenue, le cache dynamique n'a pas été vidé"
 msgid "An unknown error occurred. Unable to activate this option."
 msgstr "Une erreur inconnue est survenue. Impossible d'activer cette option."
 
-msgid "Could not read/write to the Memcached server (%1$s:%2$d). Memcached code: %3$s (%4$d). Service down or network blocked?"
-msgstr "Impossible de lire/écrire sur le serveur Memcached (%1$s:%2$d). Code Memcached : %3$s (%4$d). Service inactif ou réseau bloqué ?"
+msgid "Could not read/write to the Memcached server (%1$s). Memcached code: %2$s (%3$d). Service down or network blocked?"
+msgstr "Impossible de lire/écrire sur le serveur Memcached (%1$s). Code Memcached : %2$s (%3$d). Service inactif ou réseau bloqué ?"
 
 msgid ""
 "Server conflict detected: PHP uses Memcached as the session backend on the same instance as LWS Optimize (session.save_handler = memcached, session.save_path shares the same address). Enabling the object cache would create a race condition between PHP sessions and the WP cache, which can cause HTTP 500 errors in wp-admin for logged-in users.\n"
@@ -3122,6 +3122,24 @@ msgstr "Memcached utilise %1$.1f%% de sa mémoire (%2$s sur %3$s). %4$d évictio
 
 msgid "Memcached environment validated."
 msgstr "Environnement Memcached validé."
+
+msgid "Memcached server:"
+msgstr "Serveur Memcached :"
+
+msgid "To change it, edit %1$s and %2$s in wp-config.php."
+msgstr "Pour le modifier, changez %1$s et %2$s dans wp-config.php."
+
+msgid "To use another server, define %1$s (Unix socket path or host) and, if needed, %2$s in wp-config.php."
+msgstr "Pour utiliser un autre serveur, définissez %1$s (chemin d'un socket Unix ou hôte) et, si besoin, %2$s dans wp-config.php."
+
+msgid "defined in wp-config.php"
+msgstr "défini dans wp-config.php"
+
+msgid "private cPanel socket, detected automatically"
+msgstr "socket cPanel privé, détecté automatiquement"
+
+msgid "default local instance"
+msgstr "instance locale par défaut"
 
 msgid "Auto — generation via LWS service (recommended)"
 msgstr "Auto - génération via service LWS (recommandé)"

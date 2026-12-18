@@ -31,9 +31,19 @@ if ( ! defined( 'WP_CACHE_KEY_SALT' ) ) {
 
 global $lwsoptimize_memcached_instance;
 
+// Serveur inscrit par LWS Optimize à l'installation du drop-in. Les constantes
+// LWSOP_MEMCACHED_HOST / LWSOP_MEMCACHED_PORT de wp-config.php sont prioritaires.
+// Un socket Unix s'indique par son chemin absolu (le port est alors ignoré).
+$lwsop_memcached_host = '127.0.0.1';
+$lwsop_memcached_port = 11211;
+if (defined('LWSOP_MEMCACHED_HOST') && (string) LWSOP_MEMCACHED_HOST !== '') {
+    $lwsop_memcached_host = (string) LWSOP_MEMCACHED_HOST;
+    $lwsop_memcached_port = defined('LWSOP_MEMCACHED_PORT') ? (int) LWSOP_MEMCACHED_PORT : 11211;
+}
+
 try {
-$lwsoptimize_memcached_instance = new Memcached();
-    $lwsoptimize_memcached_instance->addServer('127.0.0.1', 11211);
+    $lwsoptimize_memcached_instance = new Memcached();
+    $lwsoptimize_memcached_instance->addServer($lwsop_memcached_host, $lwsop_memcached_port);
     $lwsoptimize_memcached_instance->setOption(Memcached::OPT_CONNECT_TIMEOUT, 200);
     $lwsoptimize_memcached_instance->setOption(Memcached::OPT_POLL_TIMEOUT,    200);
     $lwsoptimize_memcached_instance->setOption(Memcached::OPT_SEND_TIMEOUT,    200);

@@ -123,6 +123,35 @@ if (!defined("DISABLE_WP_CRON") || !DISABLE_WP_CRON) : ?>
         <div class="lwsop_contentblock_description">
             <?php esc_html_e('Memcached optimize the cache by stocking frequent requests in a database, improving the global performances.', 'lws-optimize'); ?>
         </div>
+        <?php if (class_exists('Memcached')) :
+            $lwsoptimize_memcached_source = $GLOBALS['lws_optimize']->lwsop_get_memcached_server()['source'];
+            $lwsoptimize_memcached_sources = [
+                'constant' => __('defined in wp-config.php', 'lws-optimize'),
+                'cpanel'   => __('private cPanel socket, detected automatically', 'lws-optimize'),
+                'default'  => __('default local instance', 'lws-optimize'),
+            ];
+            $lwsoptimize_memcached_constants = ['<code>LWSOP_MEMCACHED_HOST</code>', '<code>LWSOP_MEMCACHED_PORT</code>'];
+            ?>
+            <div class="lwop_alert lwop_alert_info lwop_alert_no_margin" style="margin-top: 10px; font-size: 13px; max-width: 900px;">
+                <i class="dashicons dashicons-database"></i>
+                <div>
+                    <strong><?php esc_html_e('Memcached server:', 'lws-optimize'); ?></strong>
+                    <code style="word-break: break-all;"><?php echo esc_html($GLOBALS['lws_optimize']->lwsop_memcached_server_label()); ?></code>
+                    — <?php echo esc_html($lwsoptimize_memcached_sources[$lwsoptimize_memcached_source]); ?>
+                    <br>
+                    <?php
+                    if ($lwsoptimize_memcached_source === 'constant') {
+                        /* translators: 1: LWSOP_MEMCACHED_HOST constant, 2: LWSOP_MEMCACHED_PORT constant */
+                        $lwsoptimize_memcached_hint = esc_html__('To change it, edit %1$s and %2$s in wp-config.php.', 'lws-optimize');
+                    } else {
+                        /* translators: 1: LWSOP_MEMCACHED_HOST constant, 2: LWSOP_MEMCACHED_PORT constant */
+                        $lwsoptimize_memcached_hint = esc_html__('To use another server, define %1$s (Unix socket path or host) and, if needed, %2$s in wp-config.php.', 'lws-optimize');
+                    }
+                    echo wp_kses(vsprintf($lwsoptimize_memcached_hint, $lwsoptimize_memcached_constants), ['code' => []]);
+                    ?>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
     <?php if ($lwsoptimize_memcached_force_off) : ?>
         <div class="lwsop_contentblock_rightside custom">
